@@ -41,3 +41,7 @@ SONG/Source/SongClient/Cache/
 SONG/Source/SongMobile/Android/
 *.pptx
 *.vsdx
+/SONG/Source/SongClient/DCU
+/SONG/Source/Comuns/*.dcu
+/SONG/Source/SongClient/__recovery
+/SONG/Source/SongServer/*.dll
