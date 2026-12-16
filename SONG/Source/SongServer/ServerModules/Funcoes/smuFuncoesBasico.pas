@@ -100,7 +100,7 @@ begin
   vaEnviarEmail.EMail.Destinatario.Para.Add.EnderecoEMail.EMail := ipDestinatario;
 
   vaEnviarEmail.EMail.Configuracao.Usuario := 'song@oreades.org.br';
-  vaEnviarEmail.EMail.Configuracao.Senha := 'ipeAmarelo';
+  vaEnviarEmail.EMail.Configuracao.Senha := 'SENHA_AQUI';
   vaEnviarEmail.EMail.Configuracao.Host := 'smtp.oreades.org.br';
   vaEnviarEmail.EMail.Configuracao.Porta := 587;
 
