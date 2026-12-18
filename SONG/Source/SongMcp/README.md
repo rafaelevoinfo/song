@@ -1,6 +1,6 @@
 # SongMcp: servidor MCP (somente consulta) do SONG
 
-Servidor [MCP](https://modelcontextprotocol.io) em C# (.NET 8) que deixa o **Claude Desktop** consultar o banco
+Servidor [MCP](https://modelcontextprotocol.io) em C# (.NET 10) que deixa o **Claude Desktop** consultar o banco
 Firebird do SONG. **Ele não grava nada.** Serve para testar a ideia com perguntas como:
 
 - "Quais contas a pagar vencem até sexta? Alguma atrasada?"
@@ -41,7 +41,7 @@ Além disso, o resultado é limitado a `MaxLinhas` (padrão 200) e cada consulta
 ## Como usar
 
 ### 1. Pré-requisitos
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) na máquina que roda o Claude Desktop
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) na máquina que roda o Claude Desktop
 - Acesso de rede ao Firebird do SONG (porta 3050). O servidor MCP **não** usa o SongServer/DataSnap; ele lê o banco direto.
 
 ### 2. Criar o usuário de leitura (recomendado)
