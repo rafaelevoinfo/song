@@ -22,7 +22,7 @@ Base: documentos [01–14](README.md), principalmente o [catálogo de regras](14
 ```mermaid
 flowchart LR
   subgraph Navegador
-    WEB[Site React + DevExtreme]
+    WEB[Site React + shadcn/ui + TanStack]
     CHAT[Painel do chat]
     PWA[PWA de campo<br/>offline: IndexedDB, GPS, câmera]
   end
@@ -76,8 +76,13 @@ flowchart LR
 | Banco | **PostgreSQL** | Substitui o Firebird. Valores monetários em `numeric(15,2)` (resolve o BUG-005). |
 | Autenticação | **ASP.NET Core Identity** (ou Keycloak se houver necessidade de login único) | Hash forte de senha (substitui SHA-1 sem salt), cookie seguro, bloqueio por tentativas, 2FA opcional. |
 | Autorização | Políticas por permissão no backend | O catálogo de permissões atual (doc 02) vira políticas verificadas em cada endpoint e em cada ferramenta (resolve BUG-002 e BUG-003). |
-| Frontend | **React + TypeScript (Vite)** + **DevExtreme React** | Grade com filtros, exportação para Excel e calendário (Agenda), parecidos com o DevExpress que os usuários já conhecem. |
-| Estado e chamadas no frontend | TanStack Query + cliente gerado a partir do OpenAPI | Tipagem ponta a ponta. |
+| Frontend | **React + TypeScript (Vite)** + **shadcn/ui** (Radix + Tailwind) | Componentes gratuitos e de código aberto, copiados para o projeto e personalizáveis; sem licença de terceiros. |
+| Grades e listas | **TanStack Table** | Filtros, ordenação, agrupamento, seleção, colunas configuráveis e paginação no servidor. Exportação para Excel feita pelo backend (ClosedXML) com os mesmos filtros. |
+| Rotas, estado e chamadas | **TanStack Router** + **TanStack Query** + cliente gerado a partir do OpenAPI | Rotas tipadas (filtros na URL), cache e revalidação de dados; tipagem ponta a ponta. |
+| Formulários | **React Hook Form** + **Zod** | Validação no navegador para resposta rápida; a regra continua valendo no backend. |
+| Agenda | **FullCalendar** (com plugin de recorrência `rrule`) | Substitui o Scheduler DevExpress: visões dia/semana/mês, recorrência, arrastar e soltar. |
+| Gráficos | **Recharts** (base dos gráficos do shadcn/ui) | Relatórios na tela e no chat. |
+| Editor de orçamento | **TipTap** | Substitui o editor rich text: modelo de orçamento com os marcadores como blocos customizados. |
 | Tempo real | **SignalR** | Resposta do chat em streaming e notificações em tempo real (hoje o painel é recarregado a cada 10 min). |
 | IA | **Microsoft.Extensions.AI** (`IChatClient`) | Abstração padrão do .NET para qualquer provedor, com ciclo de chamada de ferramentas embutido e ganchos para interceptação (seção 6). |
 | App de campo | **PWA** no próprio site | Substitui o SongMobile: offline, GPS e câmera pelo navegador. |
@@ -104,7 +109,7 @@ src/
   Song.Agent/               # Orquestrador do chat, provedores, rascunhos, conversas
   Song.Agent.Tools/         # Definição das ferramentas da IA (chamam Song.Application)
 web/
-  song-web/                 # React + DevExtreme (inclui chat e PWA)
+  song-web/                 # React + shadcn/ui + TanStack (inclui chat e PWA)
 tests/
   Song.Domain.Tests/  Song.Application.Tests/  Song.Agent.Evals/  e2e/
 ```
@@ -266,7 +271,7 @@ Pontos importantes:
 
 ### 6.6 Relatórios no chat
 - A ferramenta de relatório devolve dados resumidos para o modelo comentar (totais, top 10) e um **id de resultado**.
-- O chat mostra o resultado como tabela ou gráfico (componentes DevExtreme), com botões **Baixar PDF**, **Baixar Excel** e **Abrir na tela de relatórios** com os mesmos filtros.
+- O chat mostra o resultado como tabela (TanStack Table) ou gráfico (Recharts), com botões **Baixar PDF**, **Baixar Excel** e **Abrir na tela de relatórios** com os mesmos filtros.
 - Dados grandes não vão para o modelo: só o resumo. Isso economiza tokens e evita enviar dados desnecessários a provedores externos.
 
 ### 6.7 Segurança do agente
@@ -300,10 +305,12 @@ Como as ferramentas ficam isoladas em `Song.Agent.Tools`, elas podem ser publica
 
 ## 7. Frontend
 
-- **Layout:** menu por módulo (como o atual), telas de lista com grade DevExtreme (filtros, agrupamento, exportação para Excel), formulário em painel lateral ou página.
+- **Layout:** menu por módulo (como o atual), feito com os componentes do shadcn/ui (Sidebar, Sheet, Dialog, Tabs, Command).
+- **Kit de CRUD genérico** (substitui o `TfrmBasicoCrud`), construído uma vez e reutilizado nas ~60 telas: lista com TanStack Table (filtros em *chips*, ordenação, agrupamento, seleção, paginação no servidor, botão Exportar Excel), formulário em painel lateral ou página (React Hook Form + Zod), abas de detalhe (master-detail) e ações padrão (Incluir, Alterar, Excluir, Ativar/Inativar, Salvar e incluir, Utilizar selecionado). É o item de maior retorno do frontend, porque o shadcn/ui não traz uma grade pronta como o DevExpress.
+- **Árvores** (plano de contas, rubricas, permissões por perfil): componente de árvore sobre o shadcn/ui (ou `react-arborist`).
 - **Chat:** painel lateral disponível em todas as telas. Sabe em qual tela e registro o usuário está ("quita esta parcela"). Mostra o streaming, os cartões de confirmação e os resultados de relatório.
 - **Componentes de domínio reutilizáveis:** seletor de pessoa/fornecedor/projeto/rubrica com busca (substitui o F2), editor de parcelas, editor de vínculos.
-- **Agenda:** Scheduler DevExtreme (eventos, recorrência, atividades de projeto).
+- **Agenda:** FullCalendar (eventos, recorrência, atividades de projeto como eventos).
 - **Notificações:** sino com contador em tempo real (SignalR) + painel inicial com os mesmos tipos de hoje.
 - **Acessibilidade e responsividade:** telas principais utilizáveis no celular; telas de campo pensadas para o celular.
 
@@ -344,7 +351,7 @@ O auto-update do client e a licença por hardware deixam de existir.
 
 | Fase | Entrega | Observações |
 |------|---------|-------------|
-| 0. Fundação | Backend, login, permissões, auditoria, layout web, CI/CD, carga de dados em homologação, chat com provedores configuráveis | Sem usuários finais ainda |
+| 0. Fundação | Backend, login, permissões, auditoria, layout web, kit de CRUD genérico (shadcn/ui + TanStack Table), CI/CD, carga de dados em homologação, chat com provedores configuráveis | Sem usuários finais ainda |
 | 1. Consultas e relatórios | Telas de consulta + **chat somente leitura** (saldos, contas, relatórios) sobre os dados migrados | Baixo risco; valida os modelos gratuitos com o conjunto de avaliação |
 | 2. Financeiro | Contas a pagar/receber, quitação, doações, transferências, projetos e rubricas + ferramentas de ação | Corrigir BUG-001/004/005; módulo mais crítico |
 | 3. Estoque, Compras e Vendas | Itens, entradas, saídas, solicitações, compras, vendas, orçamentos | Corrigir BUG-002/006/010 |
@@ -361,7 +368,7 @@ O auto-update do client e a licença por hardware deixam de existir.
 | Server modules `sm*` + providers | Serviços de aplicação por módulo |
 | `TsmFuncoes*` (server methods) | Comandos de aplicação (seção 5.1) |
 | Filtros por macro `&WHERE` | Parâmetros de consulta tipados (filtros, ordenação e paginação na API) |
-| SongClient (VCL + DevExpress) | song-web (React + DevExtreme) |
+| SongClient (VCL + DevExpress) | song-web (React + shadcn/ui + TanStack) |
 | `TfrmBasicoCrud` | Componentes genéricos de lista + formulário |
 | Permissões validadas no client | Políticas de autorização no backend |
 | Tabela `LOG` | Tabela `auditoria` (com origem e conversa) |
@@ -382,6 +389,7 @@ O auto-update do client e a licença por hardware deixam de existir.
 | Regras escondidas no Delphi não mapeadas | Catálogo (doc 14) como checklist; testes por regra; homologação com usuários-chave comparando os dois sistemas |
 | Divergência de saldos na migração | Conferência pós-carga e rotina diária de conferência |
 | Curva de aprendizado (C# web e React para a equipe Delphi) | Fase 0 com padrões e exemplos prontos; componentes genéricos de tela reaproveitados |
+| Sem grade pronta (shadcn/TanStack não equivalem ao DevExpress Grid) | Construir o kit de CRUD genérico na fase 0, antes das telas dos módulos; incluir exportação Excel no backend desde o início |
 
 ## 14. Decisões em aberto
 
