@@ -23,6 +23,7 @@ O sistema foi desenvolvido para a ONG **Oréades Núcleo de Geoprocessamento** e
 | 12 | [API do servidor (DataSnap)](12-api-servidor.md) | Server modules, métodos remotos e filtros de pesquisa |
 | 13 | [Considerações para migração Web + IA](13-consideracoes-migracao-web-ia.md) | Regras críticas, débitos técnicos, sugestões de *tools* para o agente de IA |
 | 14 | [Catálogo de regras de negócio](14-catalogo-regras-negocio.md) | Todas as regras com código, onde são aplicadas hoje (tela/servidor/banco), mensagem atual e falhas encontradas |
+| 15 | [Arquitetura proposta](15-arquitetura-proposta.md) | Stack web, backend, agente de IA com modelo configurável, fluxo de confirmação, PWA, migração de dados e fases |
 
 ## Visão geral em uma página
 
