@@ -10,7 +10,7 @@
 ## 3. Entradas (`frmEntrada` – `estEntrada`)
 * Cabeçalho: Data da entrada, Pessoa responsável.
 * Itens: Item, Quantidade (com unidade), vínculo opcional a item de compra.
-* Atualiza o **saldo do item** (`ppuAtualizarSaldoItem`) ao incluir/alterar/excluir.
+* O saldo do item deveria ser atualizado (`ppuAtualizarSaldoItem` / `SP_AJUSTA_SALDO_ITEM`), mas nenhum código do repositório chama essas rotinas (ver [14, BUG-010](14-catalogo-regras-negocio.md#13-falhas-e-divergências-encontradas-no-código-atual)).
 * Se todos os itens forem excluídos, pergunta se exclui a entrada.
 * Pesquisa: Todos, ID, Data, Item, Id da Compra, Tipo do item.
 
@@ -29,7 +29,7 @@
 * Cabeçalho: Solicitante, Data, Observação, **Status** (Solicitada, Aprovada, Negada), Responsável pela análise, Data da análise, Motivo da negação.
 * Itens: Item (F2), Espécie (quando semente/muda), Quantidade.
 * Ações:
-  * **Aprovar** / **Negar** (permissão `estAnalizarSolicitacaoCompra`; negar exige motivo). Não é possível aprovar/negar sem itens. Após aprovada, não pode mais ser alterada (itens bloqueados).
+  * **Aprovar** / **Negar** (a permissão `estAnalizarSolicitacaoCompra` existe no cadastro de perfis, mas **não é verificada** pelo código – ver [14, BUG-002](14-catalogo-regras-negocio.md#13-falhas-e-divergências-encontradas-no-código-atual); negar exige motivo). Não é possível aprovar/negar sem itens. Após aprovada, não pode mais ser alterada (itens bloqueados).
   * **Gerar Compra**: cria uma Compra pré‑preenchida com os itens (avisa se já existe compra gerada).
   * **Imprimir Autorização de Compra** (somente aprovadas) – formulário "Requisição para compras, serviços e abastecimentos" (projeto, rubrica, fornecedor, veículo/placa/KM, itens, valores, autorizado por).
 * Gera notificação "Solicitação de Compra" (nova, aprovada ou negada).

@@ -3,7 +3,7 @@
 ## 1. Cadastro de Agendas (`frmAgenda` – `sisAgenda`)
 * Agenda: Nome, Tipo (**Pessoal** ou **Outra**), Projeto vinculado (opcional), Ativo/Inativo.
 * Detail **Pessoas com acesso**: pessoa + **Apenas visualização**.
-* Toda pessoa recebe automaticamente uma **Agenda Pessoal** (`ppuCriarAgendaPessoal`).
+* Cada usuário recebe automaticamente uma **Agenda Pessoal** (`ppuCriarAgendaPessoal`), criada na primeira vez que abre a tela de Agendamentos.
 
 ## 2. Agendamentos (`frmAgendamento` – `sisAgendamento`)
 * Calendário (DevExpress Scheduler) da agenda selecionada (somente agendas às quais o usuário tem acesso).

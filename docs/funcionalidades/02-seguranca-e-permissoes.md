@@ -72,8 +72,8 @@
 
 * **Meus Dados**: qualquer usuário pode editar o próprio cadastro (permissão temporária de `admPessoa` só para o seu registro, em modo somente edição).
 * **Agendas**: acesso por pessoa (`AGENDA_PESSOA`), podendo ser **Apenas Visualização**. Cada pessoa tem uma **Agenda Pessoal** criada automaticamente.
-* **Contas a pagar com fundo que "requer autorização especial"**: a quitação exige **duas autorizações** de pessoas distintas (permissão `finAutorizarUsoFundo`).
-* **Solicitação de compra**: aprovar/negar exige `estAnalizarSolicitacaoCompra`.
+* **Contas a pagar com fundo que "requer autorização especial"**: a quitação exige **duas autorizações** de pessoas distintas (permissão `finAutorizarUsoFundo`). Atenção: a contagem no servidor tem um erro que a torna ineficaz (ver [14, BUG-001](14-catalogo-regras-negocio.md#13-falhas-e-divergências-encontradas-no-código-atual)).
+* **Solicitação de compra**: a permissão `estAnalizarSolicitacaoCompra` (Aprovar/Negar) existe, mas **não é verificada** em nenhuma tela; hoje quem pode alterar solicitações pode aprová-las (ver [14, BUG-002](14-catalogo-regras-negocio.md#13-falhas-e-divergências-encontradas-no-código-atual)).
 
 ## 5. Auditoria
 

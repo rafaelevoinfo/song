@@ -2,6 +2,8 @@
 
 ## 1. Regras de negócio críticas a preservar (invariantes)
 
+Resumo das principais. A lista completa, com códigos e onde cada regra é aplicada hoje, está no [catálogo de regras de negócio](14-catalogo-regras-negocio.md).
+
 Estas regras hoje estão espalhadas entre client e servidor; na nova arquitetura **devem ficar no backend** (a IA e a UI Web chamarão a mesma camada de domínio):
 
 **Financeiro**
