@@ -77,7 +77,7 @@ flowchart LR
 | Autenticação | **ASP.NET Core Identity** (ou Keycloak se houver necessidade de login único) | Hash forte de senha (substitui SHA-1 sem salt), cookie seguro, bloqueio por tentativas, 2FA opcional. |
 | Autorização | Políticas por permissão no backend | O catálogo de permissões atual (doc 02) vira políticas verificadas em cada endpoint e em cada ferramenta (resolve BUG-002 e BUG-003). |
 | Frontend | **React + TypeScript (Vite)** + **shadcn/ui** (Radix + Tailwind) | Componentes gratuitos e de código aberto, copiados para o projeto e personalizáveis; sem licença de terceiros. |
-| Grades e listas | **TanStack Table** | Filtros, ordenação, agrupamento, seleção, colunas configuráveis e paginação no servidor. Exportação para Excel feita pelo backend (ClosedXML) com os mesmos filtros. |
+| Grades e listas | **A decidir** – ver seção 7.1 | Exportação para Excel feita pelo backend (ClosedXML) com os mesmos filtros da tela, independentemente da grade escolhida. |
 | Rotas, estado e chamadas | **TanStack Router** + **TanStack Query** + cliente gerado a partir do OpenAPI | Rotas tipadas (filtros na URL), cache e revalidação de dados; tipagem ponta a ponta. |
 | Formulários | **React Hook Form** + **Zod** | Validação no navegador para resposta rápida; a regra continua valendo no backend. |
 | Agenda | **FullCalendar** (com plugin de recorrência `rrule`) | Substitui o Scheduler DevExpress: visões dia/semana/mês, recorrência, arrastar e soltar. |
@@ -141,10 +141,55 @@ tests/
 | `RegistrarDoacao` / `TransferirRecursos` | lançamento + movimento de saldo | FIN-060 a FIN-075 |
 
 ### 5.2 Saldos
-- Saldos de fundo, item, lote e espécie continuam guardados (para consulta rápida), mas são **recalculados pelo próprio comando** que movimenta, na mesma transação.
-- Uma rotina de conferência periódica compara com o recálculo completo e alerta divergências. Substitui o botão "Ajustar Saldo" e resolve o BUG-010.
+- Saldos de item, lote e espécie continuam guardados (para consulta rápida), mas são **recalculados pelo próprio comando** que movimenta, na mesma transação.
+- O saldo dos **fundos (contas)** passa a ser controlado por um **livro-razão** (seção 5.3).
+- Uma rotina de conferência periódica compara os saldos guardados com o recálculo completo e alerta divergências. Substitui o botão "Ajustar Saldo" e resolve o BUG-010.
 
-### 5.3 Auditoria
+### 5.3 Livro-razão dos fundos
+
+**Problema atual.** `FUNDO.SALDO` é um número alterado direto (`saldo = saldo ± valor`) por quatro rotinas diferentes: quitação/reabertura de contas a pagar, recebimento/cancelamento de contas a receber, doações e transferências. Não fica registrado *por que* o saldo tem aquele valor. Uma falha no meio, um erro de arredondamento no rateio entre fundos (FIN-032) ou uma alteração direta no banco faz o saldo divergir. Por isso existe o "Ajustar Saldo" (ADM-014).
+
+**Proposta.** Tabela `movimento_fundo`, em que **cada movimento é uma linha que nunca é alterada nem apagada**:
+
+| Campo | Descrição |
+|-------|-----------|
+| id | sequencial |
+| fundo_id | conta movimentada |
+| data_movimento | data de competência (pagamento, recebimento, doação, transferência) |
+| tipo | `quitacao`, `reabertura`, `recebimento`, `cancelamento_recebimento`, `doacao`, `estorno_doacao`, `transferencia_saida`, `transferencia_entrada`, `estorno_transferencia`, `saldo_inicial` |
+| valor | com sinal: positivo entra, negativo sai (`numeric(15,2)`) |
+| origem_tipo / origem_id | lançamento que gerou o movimento (parcela, doação, transferência) |
+| estorno_de | id do movimento que este anula, quando for estorno |
+| usuario_id / origem_canal | quem fez e por onde (`tela`, `agente`, `job`) |
+| criado_em | data/hora de gravação |
+
+Exemplo:
+
+| id | fundo | data | tipo | valor | origem | estorno_de |
+|----|-------|------|------|-------|--------|-----------|
+| 1 | Fundo Geral | 02/12 | doação | +5.000,00 | doação 88 | – |
+| 2 | Fundo Geral | 05/12 | quitação | −1.250,00 | parcela 4512/2 | – |
+| 3 | Fundo Geral | 06/12 | reabertura | +1.250,00 | parcela 4512/2 | 2 |
+| 4 | Fundo Geral | 06/12 | transferência saída | −800,00 | transferência 31 | – |
+
+**Regras**
+1. **Saldo do fundo = soma dos movimentos.** `FUNDO.SALDO` continua existindo como cache e é atualizado **na mesma transação** que grava o movimento. Nenhum código altera o saldo fora do razão.
+2. **Correção nunca apaga:** reabrir parcela, cancelar recebimento, excluir doação ou transferência gera um **movimento contrário** com `estorno_de` apontando para o original. O lançamento de origem pode ser excluído na tela; o razão mantém o histórico.
+3. As validações de saldo suficiente (FIN-032, FIN-054, FIN-063, FIN-072 a FIN-074) leem o saldo com bloqueio da linha do fundo durante a transação, para evitar que dois lançamentos simultâneos passem da conta.
+4. O rateio proporcional entre fundos (FIN-032/FIN-053) gera **um movimento por fundo**, com o valor já arredondado. A soma dos movimentos da parcela é igual ao valor da parcela.
+5. **Conferência noturna:** soma do razão × `FUNDO.SALDO` para todos os fundos; divergência gera alerta para o financeiro. Substitui o "Ajustar Saldo".
+
+**O que se ganha**
+- **Extrato por conta**: quem movimentou, quando e por qual lançamento.
+- **Saldo em qualquer data passada** (soma até a data), útil em prestações de contas a financiadores.
+- **Auditoria clara** para conselho fiscal e investigação de divergências.
+- **Rastreabilidade das ações do agente de IA**: cada movimento feito pelo chat aparece com usuário e canal; um erro é corrigido por estorno visível, não por alteração silenciosa.
+
+**Migração.** O razão inicial é montado a partir do histórico do Firebird (parcelas quitadas, recebimentos, doações e transferências, a mesma base da `VIEW_MOVIMENTACAO_FINANCEIRA`). A soma por fundo é comparada com `FUNDO.SALDO` atual. Diferenças são analisadas com o financeiro e, quando aceitas, registradas como um movimento `saldo_inicial` de ajuste, com justificativa.
+
+**Fora do escopo.** Rubricas não precisam de razão: o saldo delas já é calculado pelas views a partir dos lançamentos, sem campo guardado. Para o estoque de itens, a mesma ideia (movimentos de entrada e saída) é opcional e pode ser avaliada quando o módulo de Estoque for implementado (BUG-010).
+
+### 5.4 Auditoria
 A tabela `LOG` atual é estendida em `auditoria`:
 
 | Campo | Exemplo |
@@ -157,7 +202,7 @@ A tabela `LOG` atual é estendida em `auditoria`:
 | antes / depois | JSON com os valores alterados |
 | data/hora | – |
 
-### 5.4 Concorrência
+### 5.5 Concorrência
 Coluna de versão (controle otimista) nas tabelas editadas por várias pessoas (contas, lotes, solicitações). Evita que duas pessoas sobrescrevam a gravação uma da outra.
 
 ---
@@ -271,7 +316,7 @@ Pontos importantes:
 
 ### 6.6 Relatórios no chat
 - A ferramenta de relatório devolve dados resumidos para o modelo comentar (totais, top 10) e um **id de resultado**.
-- O chat mostra o resultado como tabela (TanStack Table) ou gráfico (Recharts), com botões **Baixar PDF**, **Baixar Excel** e **Abrir na tela de relatórios** com os mesmos filtros.
+- O chat mostra o resultado como tabela (grade escolhida, ver 7.1) ou gráfico (Recharts), com botões **Baixar PDF**, **Baixar Excel** e **Abrir na tela de relatórios** com os mesmos filtros.
 - Dados grandes não vão para o modelo: só o resumo. Isso economiza tokens e evita enviar dados desnecessários a provedores externos.
 
 ### 6.7 Segurança do agente
@@ -306,13 +351,29 @@ Como as ferramentas ficam isoladas em `Song.Agent.Tools`, elas podem ser publica
 ## 7. Frontend
 
 - **Layout:** menu por módulo (como o atual), feito com os componentes do shadcn/ui (Sidebar, Sheet, Dialog, Tabs, Command).
-- **Kit de CRUD genérico** (substitui o `TfrmBasicoCrud`), construído uma vez e reutilizado nas ~60 telas: lista com TanStack Table (filtros em *chips*, ordenação, agrupamento, seleção, paginação no servidor, botão Exportar Excel), formulário em painel lateral ou página (React Hook Form + Zod), abas de detalhe (master-detail) e ações padrão (Incluir, Alterar, Excluir, Ativar/Inativar, Salvar e incluir, Utilizar selecionado). É o item de maior retorno do frontend, porque o shadcn/ui não traz uma grade pronta como o DevExpress.
+- **Kit de CRUD genérico** (substitui o `TfrmBasicoCrud`), construído uma vez e reutilizado nas ~60 telas: lista com a grade escolhida (filtros em *chips*, ordenação, seleção, paginação no servidor, botão Exportar Excel), formulário em painel lateral ou página (React Hook Form + Zod), abas de detalhe (master-detail) e ações padrão (Incluir, Alterar, Excluir, Ativar/Inativar, Salvar e incluir, Utilizar selecionado). É o item de maior retorno do frontend.
 - **Árvores** (plano de contas, rubricas, permissões por perfil): componente de árvore sobre o shadcn/ui (ou `react-arborist`).
 - **Chat:** painel lateral disponível em todas as telas. Sabe em qual tela e registro o usuário está ("quita esta parcela"). Mostra o streaming, os cartões de confirmação e os resultados de relatório.
 - **Componentes de domínio reutilizáveis:** seletor de pessoa/fornecedor/projeto/rubrica com busca (substitui o F2), editor de parcelas, editor de vínculos.
 - **Agenda:** FullCalendar (eventos, recorrência, atividades de projeto como eventos).
 - **Notificações:** sino com contador em tempo real (SignalR) + painel inicial com os mesmos tipos de hoje.
 - **Acessibilidade e responsividade:** telas principais utilizáveis no celular; telas de campo pensadas para o celular.
+
+### 7.1 Componente de grade (a decidir)
+
+Nenhuma grade gratuita entrega tudo o que o DevExpress Grid entrega; em quase todas, os recursos avançados ficam na versão paga. Opções levantadas (conferir as licenças atuais antes de decidir):
+
+| Opção | Licença | Vem de graça | Pago ou ausente |
+|-------|---------|--------------|-----------------|
+| **AG Grid Community** | MIT | Ordenação, filtros por coluna, redimensionar/reordenar/fixar colunas, seleção, paginação, edição na célula, muitas linhas sem travar, CSV | Agrupamento por coluna, Excel nativo, master-detail e dados em árvore (versão Enterprise) |
+| **TanStack Table** (+ componentes shadcn) | MIT | Toda a lógica (filtros, ordenação, agrupamento, seleção, paginação) | Sem interface pronta: a equipe monta a grade |
+| **Mantine React Table** / **Material React Table** | MIT | Filtros, ordenação, agrupamento, colunas configuráveis, seleção, edição, painel de detalhe | Traz outra biblioteca visual (Mantine ou MUI) junto do shadcn |
+| **MUI X Data Grid** (versão MIT) | MIT | Ordenação, filtro, paginação, CSV | Vários filtros simultâneos e fixar colunas (Pro); agrupamento e Excel (Premium) |
+| **Syncfusion** (Grid + Scheduler) | Licença comunitária gratuita para organizações pequenas (faturamento < US$ 1 mi/ano e até 5 desenvolvedores) | Próximo do DevExpress: agrupamento, Excel, master-detail, árvore, agenda | Proprietário; depende de continuar dentro das condições |
+
+**Sugestão inicial:** **AG Grid Community** dentro do layout shadcn (tema ajustável), porque cobre o uso diário das telas (pesquisar, filtrar, ordenar, selecionar, abrir o registro). O Excel sai do backend e o master-detail do SONG é feito com abas no formulário, não com grade aninhada.
+
+**Critério para decidir:** levantar com os usuários se o **agrupamento por coluna** (arrastar a coluna para agrupar) é usado com frequência. Se for, considerar Mantine React Table ou Syncfusion comunitária. A decisão entra na fase 0, antes do kit de CRUD genérico.
 
 ## 8. PWA de campo (substitui o SongMobile)
 
@@ -331,7 +392,7 @@ Como as ferramentas ficam isoladas em `Song.Agent.Tools`, elas podem ser publica
 |--------|---------------|--------------|
 | Cálculo das notificações (10 tipos) e envio por e-mail | Diária + sob demanda | `fpuVerificarNotificacoes`, e-mail diário |
 | Notificações em tempo real | A cada evento relevante | Painel recarregado a cada 10 min |
-| Conferência de saldos (fundos, itens, espécies) | Diária | "Ajustar Saldo", `sp_ajusta_saldo_*` |
+| Conferência de saldos (razão × saldo dos fundos, itens, espécies) | Diária | "Ajustar Saldo", `sp_ajusta_saldo_*` |
 | Limpeza de rascunhos expirados do chat | Horária | – (novo) |
 | Backup | Gerenciado pelo serviço de banco | gbak + rede + FTP |
 
@@ -351,7 +412,7 @@ O auto-update do client e a licença por hardware deixam de existir.
 
 | Fase | Entrega | Observações |
 |------|---------|-------------|
-| 0. Fundação | Backend, login, permissões, auditoria, layout web, kit de CRUD genérico (shadcn/ui + TanStack Table), CI/CD, carga de dados em homologação, chat com provedores configuráveis | Sem usuários finais ainda |
+| 0. Fundação | Backend, login, permissões, auditoria, layout web, decisão da grade (seção 7.1) e kit de CRUD genérico, CI/CD, carga de dados em homologação, chat com provedores configuráveis | Sem usuários finais ainda |
 | 1. Consultas e relatórios | Telas de consulta + **chat somente leitura** (saldos, contas, relatórios) sobre os dados migrados | Baixo risco; valida os modelos gratuitos com o conjunto de avaliação |
 | 2. Financeiro | Contas a pagar/receber, quitação, doações, transferências, projetos e rubricas + ferramentas de ação | Corrigir BUG-001/004/005; módulo mais crítico |
 | 3. Estoque, Compras e Vendas | Itens, entradas, saídas, solicitações, compras, vendas, orçamentos | Corrigir BUG-002/006/010 |
@@ -389,7 +450,7 @@ O auto-update do client e a licença por hardware deixam de existir.
 | Regras escondidas no Delphi não mapeadas | Catálogo (doc 14) como checklist; testes por regra; homologação com usuários-chave comparando os dois sistemas |
 | Divergência de saldos na migração | Conferência pós-carga e rotina diária de conferência |
 | Curva de aprendizado (C# web e React para a equipe Delphi) | Fase 0 com padrões e exemplos prontos; componentes genéricos de tela reaproveitados |
-| Sem grade pronta (shadcn/TanStack não equivalem ao DevExpress Grid) | Construir o kit de CRUD genérico na fase 0, antes das telas dos módulos; incluir exportação Excel no backend desde o início |
+| Grade gratuita com menos recursos que o DevExpress Grid | Decidir a grade na fase 0 (seção 7.1) com base no uso real; construir o kit de CRUD genérico antes das telas dos módulos; Excel no backend desde o início |
 
 ## 14. Decisões em aberto
 
@@ -398,3 +459,4 @@ O auto-update do client e a licença por hardware deixam de existir.
 3. Quais provedores externos são aceitáveis juridicamente para dados reais.
 4. Correções dos bugs do catálogo (seção 13 do doc 14): confirmar o comportamento desejado com a equipe antes da fase 2.
 5. Se haverá necessidade futura de acesso por clientes externos via MCP.
+6. Componente de grade (seção 7.1).
